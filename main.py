@@ -1,17 +1,19 @@
 # 在 Qwen 老师的辅助下开发
 # 蒟蒻第一次做 Qt 项目，请多关照（
-import sys
+import sys, os # SOS
 import math
 from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtGui import QPainter, QColor, QPen, QLinearGradient, QBrush
-from PySide6.QtCore import Qt, QPoint
+from PySide6.QtCore import Qt, QPoint, QTimer
 import signal
 import json
+import numpy
+import sounddevice
 
 config = {
     "window_ysize": 120,
     "edge_color0": (0, 107, 237, 160),
-    "edge_color1": (0, int(min(255, 107 * 1.6)), int(min(255, 237 * 1.6)), 233),
+    "edge_color1": (0, int(min(255, 107 * 2)), int(min(255, 237 * 2)), 233),
     "fill_color0": (85, 153, 238, 160),
     "fill_color1": (85, 153, 238, 0),
     "edgepx": 2
@@ -64,9 +66,20 @@ class SpectrumBar(QWidget):
             p.drawLine(rizline[i], rizline[i + 1])
 
 if __name__ == "__main__":
-	signal.signal(signal.SIGINT, signal.SIG_DFL) # 恢复默认的 Ctrl+C 行为
-	app = QApplication(sys.argv) # 应用程序对象
-	win = SpectrumBar() # win（各种意义上的）
-	win.show()
-	sys.exit(app.exec())
+    if not os.path.exists("MCHConfig.json"):
+        with open("MCHConfig.json", "w", encoding = "utf-8") as f:
+            json.dump(config, f, indent = 4, ensure_ascii = False)
+    with open("MCHConfig.json", "r", encoding = "utf-8") as f:
+        tmpcf = json.load(f)
+        for key in config:
+            if key in tmpcf:
+                try:
+                    if key == "window_ysize" or key == "window_edgepx": config[key] = int(tmpcf[key])
+                    else: config[key] = tuple(float(i) for i in tmpcf[key])
+                except: pass
+    signal.signal(signal.SIGINT, signal.SIG_DFL) # 恢复默认的 Ctrl+C 行为
+    app = QApplication(sys.argv) # 应用程序对象
+    win = SpectrumBar() # win（各种意义上的）
+    win.show()
+    sys.exit(app.exec())
 
