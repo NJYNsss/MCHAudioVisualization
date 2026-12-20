@@ -25,7 +25,11 @@ config = {
 
 running = True
 runonLinux = sys.platform.startswith("linux")
-if not runonLinux: import darkdetect
+if not runonLinux:
+    import darkdetect
+    isdark = darkdetect.isDark()
+else:
+    isdark = True
 
 class SpectrumBar(QWidget):
     def __init__(self):
@@ -176,7 +180,7 @@ class SpectrumBar(QWidget):
         else: self.show()
     def _create_tray(self):
         # icon_path = "iconl.png"
-        if darkdetect.isDark(): icon_path = "icon.png"
+        if isdark: icon_path = "icon.png"
         else: icon_path = "iconl.png"
         if os.path.exists(icon_path):
             icon = QIcon(icon_path)

@@ -25,7 +25,11 @@ config = {
 
 running = True
 runonLinux = sys.platform.startswith("linux")
-if not runonLinux: import darkdetect
+if not runonLinux:
+    import darkdetect
+    isdark = darkdetect.isDark()
+else:
+    isdark = True
 
 class SpectrumBar(QWidget):
     def __init__(self):
@@ -171,6 +175,9 @@ class SpectrumBar(QWidget):
         QApplication.quit()
         exit()
         while True: sys.exit()
+    def _hide_bar(self):
+        if self.isVisible(): self.hide()
+        else: self.show()
     def _create_tray(self):
         # icon_path = "iconl.png"
         if darkdetect.isDark(): icon_path = "icon.png"
@@ -182,6 +189,9 @@ class SpectrumBar(QWidget):
             icon = QIcon()
 
         menu = QMenu()
+        hidew = QAction("显隐", self)
+        hidew.triggered.connect(self._hide_bar)
+        menu.addAction(hidew)
         quita = QAction("退出", self)
         quita.triggered.connect(self._quit_app)
         menu.addAction(quita)
