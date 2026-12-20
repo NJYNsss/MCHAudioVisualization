@@ -26,8 +26,8 @@
             0
         ],
         "edgepx": 2,
-        "floor": -60,
-        "rise_speed": 0.8,
-        "fall_speed": 0.4
+        "floor": -100,
+        "rise_speed": 1,
+        "fall_speed": 0.8
     }
 }
