@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 MCHConfig.json
+build/
+dist/

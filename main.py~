@@ -13,10 +13,13 @@ import sounddevice
 config = {
     "window_ysize": 120,
     "edge_color0": (0, 107, 237, 160),
-    "edge_color1": (0, int(min(255, 107 * 1.6)), int(min(255, 237 * 1.6)), 233),
+    "edge_color1": (0, int(min(255, 107 * 2)), int(min(255, 237 * 2)), 233),
     "fill_color0": (85, 153, 238, 160),
     "fill_color1": (85, 153, 238, 0),
-    "edgepx": 2
+    "edgepx": 2,
+    "floor": -60, # 灵敏度
+    "rise_speed": 0.8,
+    "fall_speed": 0.6
 }
 
 class SpectrumBar(QWidget):
@@ -25,30 +28,104 @@ class SpectrumBar(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool) # 工具窗口不会在任务栏显示
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground) # 透明背景
         scr = QApplication.primaryScreen().availableGeometry() # Qwen 说这是计算位置并避开任务栏
-        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput)
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput) # 点击穿透
         window_ysize = config["window_ysize"]
         self.resize(scr.width(), window_ysize)
         self.move(scr.x(), scr.y() + scr.height() - window_ysize)
-    def paintEvent(self, e): # 这是绘制事件 刷新时 Qt 会自动调用此函数
+
+        self.volume = 0
+        # self.CNT = int(1024 // 7.5 + 1)
+        self.CNT = 128
+        self.maxp = -10
+        # self.spectrum = numpy.zeros(self.CNT)
+        self.spectrum = numpy.full(self.CNT, -100)
+        self.stream = sounddevice.InputStream(samplerate = 44100, channels = 1, blocksize = 1024, callback = self.audio_callback)
+        self.stream.start()
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.update)
+        self.timer.start(30)
+    def audio_callback(self, indata, frames, time, status):
+        # volume = numpy.linalg.norm(indata) * 50
+        # self.volume = volume
+        data = indata.flatten() # 降维
+        window = numpy.hanning(len(data))
+        winded = data * window
+        xft = numpy.fft.rfft(winded)
+        magnitude = numpy.abs(xft)
+        self.spectrum = 30 * numpy.log10(magnitude + 1e-5)
+        # signal.signal(signal.SIGINT, signal.SIG_DFL)
+        # 对数重采样
+        minf = 50
+        maxf = 15000
+        sample_rate = 44100
+        freq = numpy.logspace(numpy.log10(minf), numpy.log10(maxf), self.CNT + 1)
+        fidx = (freq * len(data) / sample_rate).astype(int)
+        # logsp = numpy.zeros(self.CNT)
+        logsp = numpy.full(self.CNT, -100)
+        for i in range(self.CNT):
+            start = fidx[i]
+            end = fidx[i + 1]
+            if end <= start: end = start + 1
+            if start < end and end < len(xft):
+                logsp[i] = 20 * numpy.log10(numpy.mean(magnitude[start: end]) + 1e-5)
+        # smooth
+        # rise_speed = 0.8
+        # fall_speed = 0.4
+        rise_speed = config["rise_speed"]
+        fall_speed = config["fall_speed"]
+        if not hasattr(self, "smooth_spectrum"):
+            self.smooth_spectrum = logsp
+        else:
+            rise = logsp > self.smooth_spectrum
+            self.smooth_spectrum[rise] = self.smooth_spectrum[rise] * (1 - rise_speed) + logsp[rise] * rise_speed
+            fall = ~rise
+            self.smooth_spectrum[fall] = self.smooth_spectrum[fall] * (1 - fall_speed) + logsp[fall] * fall_speed
+        self.spectrum = self.smooth_spectrum
+    def paintEvent(self, e): # 刷新时 Qt 会自动调用此函数
+        # print("min", round(float(numpy.min(self.spectrum)), 1),
+        #             "max", round(float(numpy.max(self.spectrum)), 1),
+        #             "head", [round(float(v),1) for v in self.spectrum[:4]],
+        #             "tail", [round(float(v),1) for v in self.spectrum[-4:]], file = sys.stderr)
+
         p = QPainter(self) # 灵魂画手
         p.setRenderHint(QPainter.RenderHint.Antialiasing) # 抗锯齿 开了边缘会变糊（
-
-        # p.fillRent(self.rect(), QColor(20, 28, 38, 140)) # RGBA
 
         pen = QPen(QColor(*config["edge_color0"]))
         pen.setWidth(2)
         p.setPen(pen)
 
         # 渐变
-        gradient = QLinearGradient(0, 0, 0, self.height()) # 神秘渐变
+        gradient = QLinearGradient(0, 0, 0, self.height())
         gradient.setColorAt(0, QColor(*config["fill_color0"]))
         gradient.setColorAt(1, QColor(*config["fill_color1"]))
         line_grad = QLinearGradient(0, 0, 0, self.height())
         line_grad.setColorAt(0, QColor(*config["edge_color1"]))
         line_grad.setColorAt(1, QColor(*config["edge_color0"]))
 
+        points = []
+        # pointn = 2024 // 4 + 1
+        pointn = self.CNT
+        step = self.width() / (pointn - 1)
+        K = 0.66
+        # floor = -60
+        floor = config["floor"]
+        self.maxp = max(self.maxp, numpy.max(self.spectrum))
+        peak = self.maxp
+        # peak = 100
+        a = peak - floor # 出现了，自带混淆
+        if a < 1e-3:
+            a = 1e-3
+        for i in range(pointn):
+            x = int(i * step)
+            # dB = self.spectrum[min(i, pointn - 1)]
+            # h = numpy.clip((dB + 80) * K, 0, self.height())
+            h = numpy.clip((self.spectrum[i] - floor) / a, 0, 1) * self.height()
+            y = self.height() - h
+            points.append(QPoint(x, y))
+
         # 正片开始（？）
-        rizline = [QPoint(i, int(self.height() / 2 + math.sin(i / 40) * 50)) for i in range(0, self.width(), 4)] # 先看看显示出来啥样子，之后换掉
+        # rizline = [QPoint(i, int(self.height() / 2 + math.sin(i / 40) * self.volume)) for i in range(0, self.width(), 4)]
+        rizline = points
         fillriz = [QPoint(0, self.height())] + rizline + [QPoint(self.width(), self.height())]
         p.setBrush(QBrush(gradient))
         p.setPen(Qt.PenStyle.NoPen)
@@ -66,20 +143,35 @@ class SpectrumBar(QWidget):
             p.drawLine(rizline[i], rizline[i + 1])
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     if not os.path.exists("MCHConfig.json"):
         with open("MCHConfig.json", "w", encoding = "utf-8") as f:
-            json.dump(config, f, indent = 4, ensure_ascii = False)
+            tmpcf = {}
+            tmpcf["AV"] = config
+            json.dump(tmpcf, f, indent = 4, ensure_ascii = False)
     with open("MCHConfig.json", "r", encoding = "utf-8") as f:
-        tmpcf = json.load(f)
-        for key in config:
-            if key in tmpcf:
-                try:
-                    if key == "window_ysize" or key == "window_edgepx": config[key] = int(tmpcf[key])
-                    else: config[key] = tuple(float(i) for i in tmpcf[key])
-                except: pass
-    signal.signal(signal.SIGINT, signal.SIG_DFL) # 恢复默认的 Ctrl+C 行为
+        try:
+            tmpcf = json.load(f)
+            tmpcf = tmpcf["AV"]
+            for key in config:
+                if key in tmpcf:
+                    try:
+                        if key == "window_ysize" or key == "edgepx" or key == "floor": config[key] = int(tmpcf[key])
+                        elif key == "rise_speed" or key == "fall_speed": config[key] = float(tmpcf[key])
+                        else: config[key] = tuple(float(i) for i in tmpcf[key])
+                    except: pass
+        except: pass
+    # signal.signal(signal.SIGINT, signal.SIG_DFL) # 恢复默认的 Ctrl+C 行为
     app = QApplication(sys.argv) # 应用程序对象
     win = SpectrumBar() # win（各种意义上的）
     win.show()
-    sys.exit(app.exec())
+    # signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try: sys.exit(app.exec())
+    except KeyboardInterrupt:
+        if hasattr(win, "stream"):
+            win.stream.stop()
+            win.stream.close()
+        app.quit()
+        exit()
+        sys.exit()
 
