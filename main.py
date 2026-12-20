@@ -2,8 +2,8 @@
 # 蒟蒻第一次做 Qt 项目，请多关照（
 import sys, os # SOS
 import math
-from PySide6.QtWidgets import QApplication, QWidget
-from PySide6.QtGui import QPainter, QColor, QPen, QLinearGradient, QBrush
+from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon
+from PySide6.QtGui import QPainter, QColor, QPen, QLinearGradient, QBrush, QAction, QIcon, QPixmap
 from PySide6.QtCore import Qt, QPoint, QTimer
 import signal
 import json
@@ -24,6 +24,8 @@ config = {
 }
 
 running = True
+runonLinux = sys.platform.startswith("linux")
+if not runonLinux: import darkdetect
 
 class SpectrumBar(QWidget):
     def __init__(self):
@@ -35,6 +37,8 @@ class SpectrumBar(QWidget):
         window_ysize = config["window_ysize"]
         self.resize(scr.width(), window_ysize)
         self.move(scr.x(), scr.y() + scr.height() - window_ysize)
+
+        self._create_tray()
 
         self.volume = 0
         # self.CNT = int(1024 // 7.5 + 1)
@@ -154,6 +158,45 @@ class SpectrumBar(QWidget):
                 p.drawLine(rizline[i], rizline[i + 1])
         finally:
             p.end()
+    def _on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            if self.isVisible(): self.hide()
+            else: self.show()
+    def _quit_app(self):
+        running = False
+        time.sleep(0.1)
+        if hasattr(self, "stream"):
+            self.stream.stop()
+            self.stream.close()
+        QApplication.quit()
+        exit()
+        while True: sys.exit()
+    def _hide_bar(self):
+        if self.isVisible(): self.hide()
+        else: self.show()
+    def _create_tray(self):
+        # icon_path = "iconl.png"
+        if darkdetect.isDark(): icon_path = "icon.png"
+        else: icon_path = "iconl.png"
+        if os.path.exists(icon_path):
+            icon = QIcon(icon_path)
+        else:
+            # print("我图标呢？", file = sys.stderr)
+            icon = QIcon()
+
+        menu = QMenu()
+        hidew = QAction("显隐", self)
+        hidew.triggered.connect(self._hide_bar)
+        menu.addAction(hidew)
+        quita = QAction("退出", self)
+        quita.triggered.connect(self._quit_app)
+        menu.addAction(quita)
+
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setContextMenu(menu)
+        self.tray.setToolTip("MCH 的“幽蓝边界”")
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
 
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -181,12 +224,13 @@ if __name__ == "__main__":
     # signal.signal(signal.SIGINT, signal.SIG_DFL)
     try: sys.exit(app.exec())
     except KeyboardInterrupt:
-        running = False
-        time.sleep(0.1)
-        if hasattr(win, "stream"):
-            win.stream.stop()
-            win.stream.close()
-        app.quit()
-        exit()
+        # running = False
+        # time.sleep(0.1)
+        # if hasattr(win, "stream"):
+        #     win.stream.stop()
+        #     win.stream.close()
+        # app.quit()
+        # exit()
+        win._quit_app()
         while True: sys.exit()
 
