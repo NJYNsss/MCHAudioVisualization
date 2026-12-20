@@ -18,7 +18,7 @@ config = {
     "fill_color0": (85, 153, 238, 160),
     "fill_color1": (85, 153, 238, 0),
     "edgepx": 2,
-    "floor": -50, # 灵敏度
+    "floor": -30, # 灵敏度
     "rise_speed": 1,
     "fall_speed": 0.8
 }

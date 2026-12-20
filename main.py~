@@ -192,7 +192,9 @@ class SpectrumBar(QWidget):
         # else:
         #     # print("我图标呢？", file = sys.stderr)
         #     self.icon = QIcon()
-        self.icon = QIcon(QPixmap().loadFromData(QByteArray.fromBase64(self.icon_b64.encode())))
+        self.pm = QPixmap()
+        self.pm.loadFromData(QByteArray.fromBase64(self.icon_b64.encode()))
+        self.icon = QIcon(self.pm)
 
         self.menu = QMenu()
         self.hidew = QAction("显隐")
