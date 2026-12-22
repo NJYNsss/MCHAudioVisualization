@@ -18,7 +18,8 @@ config = {
     "fill_color0": (85, 153, 238, 160),
     "fill_color1": (85, 153, 238, 0),
     "edgepx": 2,
-    "floor": -50, # 灵敏度
+    "floor": -30,
+    "peak": -1,
     "rise_speed": 1,
     "fall_speed": 0.8
 }
@@ -128,8 +129,9 @@ class SpectrumBar(QWidget):
             K = 0.66
             # floor = -60
             floor = config["floor"]
-            self.maxp = max(self.maxp * 0.9, numpy.max(self.spectrum))
-            peak = max(self.maxp, floor + 20)
+            self.maxp = max(self.maxp * 0.9999, numpy.max(self.spectrum))
+            if config["peak"] < 0: peak = max(self.maxp, floor + 20) # -1 自动调整
+            else: peak = config["peak"]
             # peak = 100
             a = peak - floor # 出现了，自带混淆
             if a < 1e-3:
@@ -213,22 +215,35 @@ class SpectrumBar(QWidget):
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     if not os.path.exists("MCHConfig.json"):
+        print("没有配置文件？新建一个！", file = sys.stderr)
         with open("MCHConfig.json", "w", encoding = "utf-8") as f:
             tmpcf = {}
             tmpcf["AV"] = config
             json.dump(tmpcf, f, indent = 4, ensure_ascii = False)
+            print("写完了，文件名叫 MCHConfig.json ！", file = sys.stderr)
+    noconinfile = False
     with open("MCHConfig.json", "r", encoding = "utf-8") as f:
         try:
             tmpcf = json.load(f)
-            tmpcf = tmpcf["AV"]
-            for key in config:
-                if key in tmpcf:
-                    try:
-                        if key == "window_ysize" or key == "edgepx" or key == "floor": config[key] = int(tmpcf[key])
-                        elif key == "rise_speed" or key == "fall_speed": config[key] = float(tmpcf[key])
-                        else: config[key] = tuple(float(i) for i in tmpcf[key])
-                    except: pass
-        except: pass
+            if "AV" not in tmpcf:
+                print("文件中没有配置……将写入默认配置。", file = sys.stderr)
+                noconinfile = True
+            else:
+                print("严肃读取配置文件中的设定。", file = sys.stderr)
+                tmpcf = tmpcf["AV"]
+                for key in config:
+                    if key in tmpcf:
+                        try:
+                            if key == "window_ysize" or key == "edgepx" or key == "floor" or key == "peak": config[key] = int(tmpcf[key])
+                            elif key == "rise_speed" or key == "fall_speed": config[key] = float(tmpcf[key])
+                            else: config[key] = tuple(float(i) for i in tmpcf[key])
+                        except: print("配置有问题？", file = sys.stderr)
+        except Exception as e: print(f"……出错了？（{type(e).__name__}: {e}）", file = sys.stderr)
+    if noconinfile:
+        with open("MCHConfig.json", "w", encoding = "utf-8") as f:
+            tmpcf["AV"] = config
+            json.dump(tmpcf, f, indent = 4, ensure_ascii = False)
+            print("写完了，要开始了呦！", file = sys.stderr)
     # signal.signal(signal.SIGINT, signal.SIG_DFL) # 恢复默认的 Ctrl+C 行为
     app = QApplication(sys.argv) # 应用程序对象
     app.setQuitOnLastWindowClosed(False)

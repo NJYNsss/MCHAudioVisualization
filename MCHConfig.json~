@@ -1,4 +1,8 @@
 {
+    "SQZ": [
+        "MCH",
+        "宏轴鸡械健盘"
+    ],
     "AV": {
         "window_ysize": 120,
         "edge_color0": [
@@ -26,7 +30,8 @@
             0
         ],
         "edgepx": 2,
-        "floor": -50,
+        "floor": -30,
+        "peak": -1,
         "rise_speed": 1,
         "fall_speed": 0.8
     }
